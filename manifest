@@ -1,4 +1,4 @@
-appname=ttyd-web
+appname=ttyd-fnos
 version=1.7.7
 display_name=TTYD 终端
 desc=在浏览器中直接使用飞牛 fnOS 的命令行终端。终端以应用专用用户身份运行，通过统一网关访问，设备内用户可用（可在应用设置中调整可见范围），支持用户名密码保护与授权目录访问。封装自开源项目 tsl0922/ttyd（MIT）。封装版本号跟随上游 ttyd 1.7.7。
@@ -10,7 +10,7 @@ distributor=xiaojin
 distributor_url=https://github.com/xjxjin/ttyd-fnos
 os_min_version=1.1.3100
 desktop_uidir=ui
-desktop_applaunchname=ttyd-web.main
+desktop_applaunchname=ttyd-fnos.main
 ctl_stop=true
 checkport=false
 disable_authorization_path=false
