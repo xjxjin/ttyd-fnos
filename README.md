@@ -36,7 +36,7 @@ ttyd-fnos/
 │   │   ├── ttyd.aarch64      # 已下载（arm）
 │   │   └── ttyd.x86_64       # 出 x86 包前先跑 fetch
 │   └── ui/
-│       ├── config            # 桌面入口（统一网关 /app/ttyd-web）
+│       ├── config            # 桌面入口（统一网关 /app/ttyd-fnos）
 │       └── images/icon_64.png, icon_256.png
 ├── .build/               # 构建暂存目录（自动生成，不必提交）
 └── dist/                 # 产物 .fpk
@@ -92,18 +92,18 @@ cd .\ttyd-fnos
 - 手机 App 打开同一入口，WebSocket 能连上、键盘可输入
 - 覆盖升级后终端仍可用（不会因旧 socket 启动失败）
 - 卸载后 `/var/apps/ttyd` 下无残留 socket、`ps` 无残留进程
-- 非管理员账号直接访问 `/app/ttyd-web` 返回 403「无权限访问」
+- 非管理员账号直接访问 `/app/ttyd-fnos` 返回 403「无权限访问」
 
 ## 四、实现说明
 
-- **访问方式**：统一网关。入口注册 `/app/ttyd-web` → `app.sock`，`manifest` 不声明 `service_port`，不对局域网暴露任何端口。
+- **访问方式**：统一网关。入口注册 `/app/ttyd-fnos` → `app.sock`，`manifest` 不声明 `service_port`，不对局域网暴露任何端口。
 - **打开方式**：入口 `type` 为 `url`，点击图标在浏览器**新标签页整页打开**终端；若改回 `iframe` 则会在飞牛桌面内嵌窗口打开，受弹窗尺寸限制（见文档「应用入口」）。
 - **Socket 结构（两种模式）**：`cmd/main` 顶部 `ADMIN_ONLY` 决定。
   - `ADMIN_ONLY=0`（当前默认，对应入口 `allUsers=true`）：ttyd 直接监听 `app.sock`，**不启动守卫、不需要 python312**，包更小、链路更短。
   - `ADMIN_ONLY=1`（仅管理员）：网关连 `app.sock`（`admin-guard.py` 校验 `X-Trim-Isadmin`）→ 转发到 `ttyd.sock`。切回这个模式时：把 `ADMIN_ONLY` 改为 `1`、入口 `allUsers` 改 `false`、并在 `manifest` 补回 `install_dep_apps=python312`、恢复 `os_min_version=1.1.3100` 之后重新打包。
 - **ttyd 启动参数要点**：
   - `--interface <unix socket>`：监听本地 Socket，不占端口
-  - `--base-path /app/ttyd-web`：适配网关挂载前缀，否则静态资源与 `/ws` 全部 404
+  - `--base-path /app/ttyd-fnos`：适配网关挂载前缀，否则静态资源与 `/ws` 全部 404
   - `--writable`：ttyd 1.7.4 起默认只读，不加等于只能看
   - 刻意**不加** `--url-arg`（避免 URL 传参变成任意命令执行），也不加 `--check-origin`（反向代理下 Origin 与 Host 可能不一致，会误杀 WebSocket）
 - **执行权限**：fnpack 打出的包内所有文件都是 `0666`、目录 `0777`（Windows 无法保留可执行位），所以 `install_init` / `install_callback` 必须 `chmod 755`，否则启动会 Permission denied。
@@ -134,8 +134,8 @@ cd .\ttyd-fnos
 
 ## 六、开发者中心创建应用时怎么填
 
-- **注册包名**：`ttyd-web`。必须与 `manifest` 的 `appname` **完全一致**，创建后不可修改；长度 5–30，允许字母/数字/`.`/`-`。不要填 `ttyd`（只有 4 位，不满足长度要求）。
-- **应用名称**：`TTYD 终端`。上传版本后商店名称以包内 `display_name` 为准，这里保持与之一致即可。注册包名 `ttyd-web` 与显示名称是两回事，包名不能改。
+- **注册包名**：`ttyd-fnos`（开发者中心已注册的就是这个）。必须与 `manifest` 的 `appname` **完全一致**，否则上传时会报「安装文件不属于当前应用，请上传包名一致的文件」；创建后不可修改；长度 5–30，允许字母/数字/`.`/`-`。
+- **应用名称**：`TTYD 终端`。上传版本后商店名称以包内 `display_name` 为准，这里保持与之一致即可。包名 `ttyd-fnos` 与显示名称是两回事。
 - **两个架构同属一个应用**：`ttyd-arm.fpk` 与 `ttyd-x86.fpk` 的 `appname`/`version` 相同，只有 `platform` 不同（`arm` / `x86`），在同一个版本下一起上传即可。
 - **不要用带点号的包名**（如 `com.xxx.ttyd`）：包名会成为访问前缀 `/app/{appname}`，网关要求公开路径避免点号。
 
@@ -163,5 +163,5 @@ cd .\ttyd-fnos
 
 ## 八、日志位置
 
-- 运行日志：`/vol{n}/@appdata/ttyd-web/ttyd.log`（即脚本里的 `$TRIM_PKGVAR`）
+- 运行日志：`/vol{n}/@appdata/ttyd-fnos/ttyd.log`（即脚本里的 `$TRIM_PKGVAR`）
 - 启动/安装错误提示：生命周期脚本写入 `$TRIM_TEMP_LOGFILE`，会显示在应用中心界面
