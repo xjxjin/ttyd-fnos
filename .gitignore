@@ -1,0 +1,20 @@
+# 构建产物
+.build/
+dist/
+*.fpk
+
+# ttyd 二进制由 app/bin/fetch-ttyd.ps1 下载，不入库
+app/bin/ttyd.x86_64
+app/bin/ttyd.aarch64
+app/bin/ttyd.armhf
+
+# 签名材料绝不入库
+*.key
+*.crt
+*.csr
+developer.*
+
+# 杂项
+__pycache__/
+*.log
+openssl-min.cnf
