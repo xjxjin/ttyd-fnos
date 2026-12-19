@@ -1,0 +1,12 @@
+#!/bin/bash
+# 升级后：与安装后一致，修复执行位并清理残留 socket
+set -u
+
+BIN_DIR="${TRIM_APPDEST}/bin"
+chmod 755 "$BIN_DIR" 2>/dev/null
+for f in "$BIN_DIR"/ttyd.*; do
+  [ -f "$f" ] && chmod 755 "$f"
+done
+chmod 644 "$BIN_DIR/admin-guard.py" 2>/dev/null
+rm -f "${TRIM_APPDEST}/app.sock" "${TRIM_APPDEST}/ttyd.sock"
+exit 0

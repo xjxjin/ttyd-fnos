@@ -1,0 +1,166 @@
+#!/bin/bash
+# ttyd 应用生命周期入口：start / stop / status
+set -u
+
+APP_DIR="${TRIM_APPDEST}"
+BIN_DIR="${APP_DIR}/bin"
+LOG_FILE="${TRIM_PKGVAR}/ttyd.log"
+PID_TTYD="${TRIM_PKGVAR}/ttyd.pid"
+PID_GUARD="${TRIM_PKGVAR}/guard.pid"
+SOCK_GUARD="${APP_DIR}/app.sock"
+SOCK_TTYD="${APP_DIR}/ttyd.sock"
+GATEWAY_PREFIX="/app/ttyd-fnos"
+# 1 = 仅管理员可用（守卫校验 X-Trim-Isadmin）；0 = 设备内所有登录用户可用
+ADMIN_ONLY="0"
+CONF_FILE="${TRIM_PKGETC}/ttyd.conf"
+# 管理员在「应用设置 → 授权目录」中授权的路径，多个用 : 分隔
+AUTH_PATHS="${TRIM_DATA_ACCESSIBLE_PATHS:-}"
+WORK_DIR="${TRIM_PKGHOME}"
+if [ -n "$AUTH_PATHS" ]; then
+  FIRST_PATH="${AUTH_PATHS%%:*}"
+  if [ -d "$FIRST_PATH" ]; then
+    WORK_DIR="$FIRST_PATH"
+  fi
+  printf '%s' "$AUTH_PATHS" | tr ':' '\n' > "${TRIM_PKGVAR}/authorized-paths.txt" 2>/dev/null
+fi
+export PATH=/var/apps/python312/target/bin:$PATH
+
+# 终端里中文路径显示成 M-eM-0M-g… 是 locale 不是 UTF-8 导致的，这里显式设定
+if locale -a 2>/dev/null | grep -qix 'zh_CN.utf8'; then
+  TERM_LOCALE="zh_CN.UTF-8"
+else
+  TERM_LOCALE="C.UTF-8"
+fi
+export LANG="$TERM_LOCALE"
+export LC_ALL="$TERM_LOCALE"
+
+# 登录凭据来自「应用设置 → 配置」写入的 ttyd.conf（由 cmd/config_callback 生成）
+TTYD_USER=""
+TTYD_PASS=""
+if [ -r "$CONF_FILE" ]; then
+  # shellcheck disable=SC1090
+  . "$CONF_FILE"
+fi
+
+log_msg() { echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$LOG_FILE"; }
+alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
+read_pid() { [ -f "$1" ] && head -n 1 "$1" | tr -d '[:space:]'; }
+
+pick_bin() {
+  case "$(uname -m)" in
+    x86_64|amd64) echo "${BIN_DIR}/ttyd.x86_64" ;;
+    aarch64|arm64) echo "${BIN_DIR}/ttyd.aarch64" ;;
+    *) echo "" ;;
+  esac
+}
+
+status_app() {
+  local p1 p2
+  p1="$(read_pid "$PID_TTYD")"
+  alive "$p1" || return 1
+  if [ "$ADMIN_ONLY" = "1" ]; then
+    p2="$(read_pid "$PID_GUARD")"
+    alive "$p2" || return 1
+  fi
+  return 0
+}
+
+start_app() {
+  local bin i
+  local cred_args=()
+  if status_app; then return 0; fi
+
+  bin="$(pick_bin)"
+  if [ -z "$bin" ] || [ ! -f "$bin" ]; then
+    echo "未找到当前架构（$(uname -m)）的 ttyd 二进制，请先在开发机执行 app/bin/fetch-ttyd.ps1 重新打包。" > "$TRIM_TEMP_LOGFILE"
+    return 1
+  fi
+  chmod 755 "$bin" 2>/dev/null
+  chmod 644 "${BIN_DIR}/admin-guard.py" 2>/dev/null
+  rm -f "$SOCK_GUARD" "$SOCK_TTYD"
+
+  # 仅管理员模式才需要守卫（python）；所有用户可用时 ttyd 直接监听网关 socket
+  if [ "$ADMIN_ONLY" = "1" ]; then
+    TTYD_SOCK="$SOCK_TTYD"
+  else
+    TTYD_SOCK="$SOCK_GUARD"
+  fi
+
+  if [ -n "${TTYD_USER:-}" ] && [ -n "${TTYD_PASS:-}" ]; then
+    cred_args=(-c "${TTYD_USER}:${TTYD_PASS}")
+    log_msg "starting ttyd: $bin (password enabled)"
+  else
+    log_msg "starting ttyd: $bin (no password, gateway admin only)"
+  fi
+  log_msg "work dir: ${WORK_DIR}"
+  log_msg "authorized paths: ${AUTH_PATHS:-none}"
+  log_msg "locale: ${TERM_LOCALE}"
+  "$bin" \
+    --interface "$TTYD_SOCK" \
+    --base-path "$GATEWAY_PREFIX" \
+    --writable \
+    --max-clients 4 \
+    --socket-owner "${TRIM_USERNAME}:${TRIM_GROUPNAME}" \
+    --client-option fontSize=14 \
+    --client-option disableLeaveAlert=true \
+    --cwd "$WORK_DIR" \
+    "${cred_args[@]}" \
+    bash -l >> "$LOG_FILE" 2>&1 &
+  echo $! > "$PID_TTYD"
+
+  if [ "$ADMIN_ONLY" = "1" ]; then
+    log_msg "starting admin guard: ${SOCK_GUARD} -> ${SOCK_TTYD}"
+    python3 "${BIN_DIR}/admin-guard.py" \
+      --listen "$SOCK_GUARD" \
+      --upstream "$SOCK_TTYD" \
+      --prefix "$GATEWAY_PREFIX" \
+      --require-admin "$ADMIN_ONLY" >> "$LOG_FILE" 2>&1 &
+    echo $! > "$PID_GUARD"
+  fi
+
+  i=0
+  while [ "$i" -lt 10 ]; do
+    if [ "$ADMIN_ONLY" = "1" ]; then
+      if [ -S "$SOCK_GUARD" ] && [ -S "$SOCK_TTYD" ]; then
+        log_msg "started ok"
+        return 0
+      fi
+    elif [ -S "$SOCK_GUARD" ]; then
+      log_msg "started ok"
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+
+  log_msg "start timeout, see $LOG_FILE"
+  echo "终端服务启动超时，请查看日志：$LOG_FILE" > "$TRIM_TEMP_LOGFILE"
+  return 1
+}
+
+stop_app() {
+  local pid count
+  log_msg "stopping"
+  for pid in "$(read_pid "$PID_GUARD")" "$(read_pid "$PID_TTYD")"; do
+    alive "$pid" || continue
+    kill -TERM "$pid" 2>> "$LOG_FILE" || true
+    count=0
+    while alive "$pid" && [ "$count" -lt 10 ]; do
+      sleep 1
+      count=$((count + 1))
+    done
+    alive "$pid" && kill -KILL "$pid" 2>> "$LOG_FILE" || true
+  done
+  rm -f "$PID_TTYD" "$PID_GUARD" "$SOCK_GUARD" "$SOCK_TTYD"
+  return 0
+}
+
+case "$1" in
+  start) start_app || exit 1 ;;
+  stop) stop_app ;;
+  status) if status_app; then exit 0; fi; exit 3 ;;
+  *)
+    echo "Unknown command: $1" > "$TRIM_TEMP_LOGFILE"
+    exit 1
+    ;;
+esac

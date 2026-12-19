@@ -1,0 +1,13 @@
+#!/bin/bash
+# 升级前：停止旧版本进程，避免占着 socket
+set -u
+
+for f in "${TRIM_PKGVAR}/guard.pid" "${TRIM_PKGVAR}/ttyd.pid"; do
+  [ -f "$f" ] || continue
+  pid="$(head -n 1 "$f" | tr -d '[:space:]')"
+  [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null
+done
+
+sleep 1
+rm -f "${TRIM_APPDEST}/app.sock" "${TRIM_APPDEST}/ttyd.sock"
+exit 0

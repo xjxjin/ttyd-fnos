@@ -1,0 +1,17 @@
+{
+  ".url": {
+    "ttyd-fnos.main": {
+      "title": "TTYD 终端",
+      "icon": "images/icon_{0}.png",
+      "type": "url",
+      "protocol": "",
+      "gatewayPrefix": "/app/ttyd-fnos",
+      "gatewaySocket": "app.sock",
+      "url": "/app/ttyd-fnos",
+      "allUsers": true,
+      "control": {
+        "accessPerm": "editable"
+      }
+    }
+  }
+}

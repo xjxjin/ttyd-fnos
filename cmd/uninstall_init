@@ -1,0 +1,23 @@
+#!/bin/bash
+# 卸载前：停掉进程、清理 socket（不动用户数据）
+set -u
+
+PID_TTYD="${TRIM_PKGVAR}/ttyd.pid"
+PID_GUARD="${TRIM_PKGVAR}/guard.pid"
+
+for f in "$PID_GUARD" "$PID_TTYD"; do
+  [ -f "$f" ] || continue
+  pid="$(head -n 1 "$f" | tr -d '[:space:]')"
+  [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null
+done
+
+sleep 2
+
+for f in "$PID_GUARD" "$PID_TTYD"; do
+  [ -f "$f" ] || continue
+  pid="$(head -n 1 "$f" | tr -d '[:space:]')"
+  [ -n "$pid" ] && kill -KILL "$pid" 2>/dev/null
+done
+
+rm -f "$PID_TTYD" "$PID_GUARD" "${TRIM_APPDEST}/app.sock" "${TRIM_APPDEST}/ttyd.sock"
+exit 0

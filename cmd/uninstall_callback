@@ -1,0 +1,6 @@
+#!/bin/bash
+# 卸载后：数据目录由系统按卸载选项处理，这里只做兜底清理
+set -u
+
+rm -f "${TRIM_APPDEST}/app.sock" "${TRIM_APPDEST}/ttyd.sock" 2>/dev/null
+exit 0

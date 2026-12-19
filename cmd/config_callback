@@ -1,0 +1,57 @@
+#!/bin/bash
+# 配置变更后执行：把向导里的用户名/密码写入 ttyd.conf 并重启终端服务
+# 用户名或密码留空 => 不启用密码，清除配置（恢复为仅网关管理员、免密进入）
+set -u
+
+CONF_FILE="${TRIM_PKGETC}/ttyd.conf"
+LOG_FILE="${TRIM_PKGVAR}/ttyd.log"
+USER_IN="${wizard_username:-}"
+PASS_IN="${wizard_password:-}"
+
+log_msg() { echo "$(date '+%Y-%m-%d %H:%M:%S') - [config] $1" >> "$LOG_FILE"; }
+
+fail() {
+  echo "$1" > "$TRIM_TEMP_LOGFILE"
+  log_msg "failed: $1"
+  exit 1
+}
+
+# 用户名与密码都为空：清除密码保护
+if [ -z "$USER_IN" ] && [ -z "$PASS_IN" ]; then
+  rm -f "$CONF_FILE"
+  log_msg "credentials cleared"
+  "${TRIM_APPDEST}/cmd/main" stop >/dev/null 2>&1 || true
+  "${TRIM_APPDEST}/cmd/main" start >/dev/null 2>&1 || true
+  exit 0
+fi
+
+if [ -z "$USER_IN" ]; then
+  fail "已填写密码但用户名为空，请同时填写用户名。"
+fi
+if [ -z "$PASS_IN" ]; then
+  fail "已填写用户名但密码为空。若不想启用密码，请把用户名也清空后保存。"
+fi
+if ! printf '%s' "$USER_IN" | grep -Eq '^[A-Za-z0-9_.-]{1,32}$'; then
+  fail "用户名只允许 1-32 位字母、数字、下划线、点或短横线。"
+fi
+if [ "${#PASS_IN}" -lt 6 ] || [ "${#PASS_IN}" -gt 128 ]; then
+  fail "密码长度需在 6-128 位之间。"
+fi
+
+# 单引号转义，写入后可被 cmd/main 用 . 安全读取
+esc() { printf "%s" "$1" | sed "s/'/'\\\\''/g"; }
+
+umask 077
+{
+  echo "TTYD_USER='$(esc "$USER_IN")'"
+  echo "TTYD_PASS='$(esc "$PASS_IN")'"
+} > "$CONF_FILE"
+chmod 600 "$CONF_FILE" 2>/dev/null
+chown "${TRIM_USERNAME}:${TRIM_GROUPNAME}" "$CONF_FILE" 2>/dev/null
+
+log_msg "credentials updated for user: $USER_IN"
+rm -f "${TRIM_APPDEST}/app.sock" "${TRIM_APPDEST}/ttyd.sock"
+
+"${TRIM_APPDEST}/cmd/main" stop >/dev/null 2>&1 || true
+"${TRIM_APPDEST}/cmd/main" start >/dev/null 2>&1 || true
+exit 0

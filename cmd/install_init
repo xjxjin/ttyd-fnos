@@ -1,0 +1,12 @@
+#!/bin/bash
+# 安装前执行：此时应用文件尚未落地到 target，
+# 所以这里只做与文件无关的检查；架构与文件校验放到 install_callback 和 cmd/main。
+set -u
+
+case "$(uname -m)" in
+  x86_64|amd64|aarch64|arm64) exit 0 ;;
+  *)
+    echo "当前系统架构（$(uname -m)）不受支持，本应用仅支持 x86_64 与 aarch64。" > "$TRIM_TEMP_LOGFILE"
+    exit 1
+    ;;
+esac

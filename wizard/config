@@ -1,0 +1,34 @@
+[
+  {
+    "stepTitle": "终端登录凭据",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "保存后终端会要求输入这里的用户名和密码（浏览器原生登录框）。留空保存则清除密码，恢复为「仅飞牛管理员、免密进入」。密码以明文保存在应用配置目录，权限 600，仅应用用户与系统可读。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_username",
+        "label": "登录用户名",
+        "initValue": "admin",
+        "rules": [
+          {
+            "pattern": "^[A-Za-z0-9_.-]{1,32}$",
+            "message": "1-32 位，仅字母、数字、下划线、点、短横线"
+          }
+        ]
+      },
+      {
+        "type": "password",
+        "field": "wizard_password",
+        "label": "登录密码",
+        "rules": [
+          {
+            "pattern": "^.{0,128}$",
+            "message": "最多 128 位；留空表示不启用密码"
+          }
+        ]
+      }
+    ]
+  }
+]

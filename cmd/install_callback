@@ -1,0 +1,31 @@
+#!/bin/bash
+# 安装后执行：此时 app/ 内容已落到 target，可安全做文件级检查
+# 1) 校验包内确实带了当前架构的 ttyd 二进制
+# 2) 修复可执行位（Windows 打包会丢失 +x）
+# 3) 清理残留 socket
+set -u
+
+BIN_DIR="${TRIM_APPDEST}/bin"
+ARCH="$(uname -m)"
+
+case "$ARCH" in
+  x86_64|amd64) BIN_NAME="ttyd.x86_64" ;;
+  aarch64|arm64) BIN_NAME="ttyd.aarch64" ;;
+  *)
+    echo "当前系统架构（$ARCH）不受支持。" > "$TRIM_TEMP_LOGFILE"
+    exit 1
+    ;;
+esac
+
+if [ ! -f "${BIN_DIR}/${BIN_NAME}" ]; then
+  echo "安装包内缺少 ${BIN_NAME}，无法在当前架构（$ARCH）上运行。请确认安装的是对应架构的包。" > "$TRIM_TEMP_LOGFILE"
+  exit 1
+fi
+
+chmod 755 "$BIN_DIR" 2>/dev/null
+for f in "$BIN_DIR"/ttyd.*; do
+  [ -f "$f" ] && chmod 755 "$f"
+done
+chmod 644 "$BIN_DIR/admin-guard.py" 2>/dev/null
+rm -f "${TRIM_APPDEST}/app.sock" "${TRIM_APPDEST}/ttyd.sock"
+exit 0
